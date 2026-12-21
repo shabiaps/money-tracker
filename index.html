@@ -129,7 +129,7 @@ overview(){
   const eft=num(S.ef.months)*essentials(),efp=eft?Math.min(1,ef/eft):0,av=avgSurplus();
   if(!S.holdings.length&&!S.months.length&&!S.loans.length&&!ef)return `<h2>Overview</h2><div class="empty"><h3>Nothing tracked yet</h3><p>Add your investments, a month of income and spending, and any loans. Everything stays on this phone.</p><div class="tools" style="justify-content:center"><button class="btn" data-act="addHolding">Add a holding</button><button class="btn ghost" data-act="addMonth">Add a month</button></div></div>`;
   return `<div class="hero"><div class="lbl">Net worth (investments + emergency fund − loans)</div><div class="big num">${money(nw)}</div>
-   <div class="meta">Investments ${money(t.val)} · P&amp;L <span class="${t.pl>=0?'up':'dn'}">${money(t.pl)} (${pct(t.inv?t.pl/t.inv:NaN)})</span></div></div>
+   <div class="meta">${esc(priceNote())}</div><div class="meta">Investments ${money(t.val)} · P&amp;L <span class="${t.pl>=0?'up':'dn'}">${money(t.pl)} (${pct(t.inv?t.pl/t.inv:NaN)})</span></div></div>
    <div class="grid">
     <div class="cell"><div class="lbl">Invested (cost)</div><div class="num">${money(t.inv)}</div></div>
     <div class="cell"><div class="lbl">Loans outstanding</div><div class="num">${money(loans)}</div></div>
@@ -140,8 +140,9 @@ overview(){
    <h3>Allocation vs target</h3>${allocBars(false)}`},
 holdings(){
   const t=totals();
-  return `<h2>Holdings</h2><div class="row"><div><div class="lbl">Current value</div><div class="num" style="font-size:24px">${money(t.val)}</div></div><button class="btn" data-act="addHolding">Add</button></div>
-  ${S.holdings.length?`<ul class="list">${[...S.holdings].sort((a,b)=>hv(b).val-hv(a).val).map(h=>{const x=hv(h),pl=x.val-x.inv,b=S.buckets.find(b=>b.id===h.bucket);return `<li><button class="item" data-act="editHolding" data-id="${h.id}"><div class="row"><b>${esc(h.name)}</b><span class="num">${money(x.val)}</span></div><div class="row meta"><span><span class="chip">${esc(b?b.name:'No bucket')}</span> ${num(h.units).toLocaleString('en-IN',{maximumFractionDigits:3})} units</span><span class="${pl>=0?'up':'dn'}">${money(pl)} · ${pct(x.inv?pl/x.inv:NaN)}</span></div></button></li>`}).join('')}</ul><p class="note">Update the current price now and then. Tap a holding to edit or delete it.</p>`
+  return `<h2>Holdings</h2><div class="row"><div><div class="lbl">Current value</div><div class="num" style="font-size:24px">${money(t.val)}</div></div><div class="tools" style="margin:0"><button class="btn ghost" data-act="prices" id="pricesBtn">Update prices</button><button class="btn" data-act="addHolding">Add</button></div></div>
+  <p class="note" id="priceMsg">${esc(priceNote())}</p>
+  ${S.holdings.length?`<ul class="list">${[...S.holdings].sort((a,b)=>hv(b).val-hv(a).val).map(h=>{const x=hv(h),pl=x.val-x.inv,b=S.buckets.find(b=>b.id===h.bucket);return `<li><button class="item" data-act="editHolding" data-id="${h.id}"><div class="row"><b>${esc(h.name)}</b><span class="num">${money(x.val)}</span></div><div class="row meta"><span><span class="chip">${esc(b?b.name:'No bucket')}</span> ${num(h.units).toLocaleString('en-IN',{maximumFractionDigits:3})} units${h.navDate?' · NAV '+esc(h.navDate):h.code?'':' · manual price'}</span><span class="${pl>=0?'up':'dn'}">${money(pl)} · ${pct(x.inv?pl/x.inv:NaN)}</span></div></button></li>`}).join('')}</ul><p class="note">Funds with a scheme code update once a day when you open the app. Others (stocks) need the price typed in. Tap a holding to edit it.</p>`
   :`<div class="empty" style="margin-top:14px"><p>No holdings yet. Add each fund, ETF or stock with its units and average buy price.</p><button class="btn" data-act="addHolding">Add a holding</button></div>`}`},
 allocation(){
   const tot=S.buckets.reduce((a,b)=>a+num(b.target),0);
@@ -180,16 +181,18 @@ function render(){nav();$('view').innerHTML=R[view]();window.scrollTo(0,0)}
 
 // form sheet
 let formSave=null,formDel=null;
-function openForm(title,fields,obj,onSave,onDel){
+function openForm(title,fields,obj,onSave,onDel,extra=''){
   formSave=onSave;formDel=onDel;
   const f=fields.map(([k,l,t,o])=>{const v=obj[k]??'';const id='fld_'+k;
     if(t==='select')return `<label class="f"><span>${l}</span><select id="${id}" name="${k}">${o.map(([ov,ol])=>`<option value="${esc(ov)}" ${ov===v?'selected':''}>${esc(ol)}</option>`).join('')}</select></label>`;
     return `<label class="f"><span>${l}</span><input id="${id}" name="${k}" type="${t||'text'}" ${t==='number'?'inputmode="decimal" step="any"':''} value="${esc(v)}" ${o||''}></label>`}).join('');
-  $('sheetForm').innerHTML=`<h3 id="sheetTitle">${esc(title)}</h3>${f}<div class="acts"><div>${onDel?'<button type="button" class="btn warn" data-f="del">Delete</button>':''}</div><div style="display:flex;gap:8px"><button type="button" class="btn ghost" data-f="cancel">Cancel</button><button type="submit" class="btn">Save</button></div></div>`;
+  $('sheetForm').innerHTML=`<h3 id="sheetTitle">${esc(title)}</h3>${f}${extra}<div class="acts"><div>${onDel?'<button type="button" class="btn warn" data-f="del">Delete</button>':''}</div><div style="display:flex;gap:8px"><button type="button" class="btn ghost" data-f="cancel">Cancel</button><button type="submit" class="btn">Save</button></div></div>`;
   $('sheet').classList.add('on');setTimeout(()=>$('sheetForm').querySelector('input,select')?.focus(),50)}
 const closeForm=()=>{$('sheet').classList.remove('on');formSave=formDel=null};
 $('sheetForm').addEventListener('submit',e=>{e.preventDefault();const d={};new FormData(e.target).forEach((v,k)=>d[k]=v);formSave&&formSave(d);closeForm();save();render()});
-$('sheetForm').addEventListener('click',e=>{const a=e.target.dataset.f;if(a==='cancel')closeForm();if(a==='del'&&formDel){formDel();closeForm();save();render()}});
+$('sheetForm').addEventListener('click',async e=>{const pk=e.target.closest('[data-pick]');if(pk){$('fld_code').value=pk.dataset.pick;if(!$('fld_name').value.trim())$('fld_name').value=pk.dataset.name;$('fundRes').innerHTML='<li class="meta" style="padding:8px 0">Code '+esc(pk.dataset.pick)+' set. Save to fetch its price.</li>';return}
+  if(e.target.dataset.f==='search'){const q=$('fundQ').value.trim();if(!q)return;$('fundRes').innerHTML='<li class="meta" style="padding:8px 0">Searching…</li>';try{const r=await fetch('https://api.mfapi.in/mf/search?q='+encodeURIComponent(q));const j=await r.json();const l=j.filter(x=>!/idcw|dividend|bonus/i.test(x.schemeName)).slice(0,12);$('fundRes').innerHTML=l.length?l.map(x=>`<li><button type="button" class="item" data-pick="${esc(x.schemeCode)}" data-name="${esc(x.schemeName)}"><b>${esc(x.schemeName)}</b><div class="meta">Code ${esc(x.schemeCode)}</div></button></li>`).join(''):'<li class="meta" style="padding:8px 0">No match. Try fewer words.</li>'}catch(err){$('fundRes').innerHTML='<li class="meta" style="padding:8px 0">Search failed. Check your connection.</li>'}return}
+  const a=e.target.dataset.f;if(a==='cancel')closeForm();if(a==='del'&&formDel){formDel();closeForm();save();render()}});
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeForm()});
 addEventListener('keydown',e=>{if(e.key==='Escape')closeForm()});
 
@@ -198,14 +201,15 @@ $('toastUndo').addEventListener('click',()=>{if(undo){undo();save();render()}$('
 const removeWithUndo=(arr,item,label)=>{const i=S[arr].indexOf(item);S[arr].splice(i,1);toast(label+' deleted',()=>S[arr].splice(i,0,item))};
 
 const bucketOpts=()=>S.buckets.map(b=>[b.id,b.name]);
-const holdingFields=()=>[['name','Name (fund, ETF or stock)','text','required'],['bucket','Bucket','select',bucketOpts()],['units','Units','number'],['avg','Average buy price','number'],['price','Current price','number']];
+const holdingFields=()=>[['name','Name (fund, ETF or stock)','text','required'],['bucket','Bucket','select',bucketOpts()],['units','Units','number'],['avg','Average buy price','number'],['price','Current price','number'],['code','AMFI scheme code (for daily auto price)','text','inputmode="numeric"']];
+const fundFinder=`<div class="f"><span>Find a fund's scheme code</span><div style="display:flex;gap:8px"><input id="fundQ" type="search" placeholder="e.g. Parag Parikh Flexi Cap Direct" style="flex:1;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)"><button type="button" class="btn ghost" data-f="search">Search</button></div><ul id="fundRes" class="list"></ul></div>`;
 const monthFields=[['month','Month','month','required'],['income','Income','number'],['rent','Rent','number'],['living','Living expenses (food, travel, other)','number'],['emi','Loan EMIs','number'],['sip','SIP / investments','number'],['ef','Emergency fund top-up','number'],['other','Other spending','number']];
 const loanFields=[['name','Loan name','text','required'],['bal','Outstanding principal','number'],['rate','Interest rate % a year','number'],['emi','EMI','number'],['prepay','Planned prepayment (optional)','number']];
 const numify=(d,keys)=>{keys.forEach(k=>{if(k in d)d[k]=num(d[k])});return d};
 
 const acts={
-  addHolding(){if(!S.buckets.length){go('allocation');return}openForm('Add holding',holdingFields(),{bucket:S.buckets[0].id},d=>S.holdings.push({id:uid(),...numify(d,['units','avg','price'])}))},
-  editHolding(id){const h=S.holdings.find(x=>x.id===id);openForm('Edit holding',holdingFields(),h,d=>Object.assign(h,numify(d,['units','avg','price'])),()=>removeWithUndo('holdings',h,h.name))},
+  addHolding(){if(!S.buckets.length){go('allocation');return}openForm('Add holding',holdingFields(),{bucket:S.buckets[0].id},d=>{d.code=String(d.code||'').trim();S.holdings.push({id:uid(),...numify(d,['units','avg','price'])});if(d.code)updatePrices(true)},null,fundFinder)},
+  editHolding(id){const h=S.holdings.find(x=>x.id===id);openForm('Edit holding',holdingFields(),h,d=>{d.code=String(d.code||'').trim();const ch=d.code!==(h.code||'');Object.assign(h,numify(d,['units','avg','price']));if(ch){delete h.navDate;if(h.code)updatePrices(true)}},()=>removeWithUndo('holdings',h,h.name),fundFinder)},
   addMonth(){const last=sortedMonths()[0];const base=last?{...last}:{};const used=new Set(S.months.map(m=>m.month));let m=thisMonth();if(used.has(m)&&last){const [y,mo]=last.month.split('-').map(Number);const d=new Date(y,mo,1);m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}base.month=m;
     openForm('Add month',monthFields,base,d=>S.months.push({...numify(d,['income','rent','living','emi','sip','ef','other']),id:uid()}))},
   editMonth(id){const m=S.months.find(x=>x.id===id);openForm('Edit '+monthName(m.month),monthFields,m,d=>Object.assign(m,numify(d,['income','rent','living','emi','sip','ef','other'])),()=>removeWithUndo('months',m,monthName(m.month)))},
@@ -215,6 +219,7 @@ const acts={
   editBucket(id){const b=S.buckets.find(x=>x.id===id);const used=S.holdings.some(h=>h.bucket===id);
     openForm('Edit bucket',[['name','Bucket name','text','required'],['target','Target %','number']],b,d=>{b.name=d.name;b.target=num(d.target)},used?null:()=>removeWithUndo('buckets',b,b.name))},
   editEF(){openForm('Emergency fund',[['amount','Amount set aside (bank, liquid or arbitrage fund)','number'],['months','Target: months of essentials','number']],S.ef,d=>S.ef={amount:num(d.amount),months:num(d.months)||6})},
+  prices(){updatePrices(true)},
   download(){const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');const d=new Date();a.href=URL.createObjectURL(b);a.download='money-tracker-backup-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);$('copyMsg').textContent='Backup file saved. On iPhone, choose Save to Files.'},
   async copy(){const t=JSON.stringify(S);try{await navigator.clipboard.writeText(t);$('copyMsg').textContent='Backup copied. Paste it into Notes or a file.'}catch(e){$('copyMsg').textContent='Copy was blocked. Select the text below and copy it.';$('restoreText').value=t;$('restoreText').select()}},
   async restore(){let t=$('restoreText').value.trim();const f=$('restoreFile').files[0];if(!t&&f)t=await f.text();
@@ -224,9 +229,21 @@ const acts={
 
 document.addEventListener('click',e=>{const n=e.target.closest('[data-v]');if(n){go(n.dataset.v);return}const a=e.target.closest('[data-act]');if(a&&acts[a.dataset.act]){e.preventDefault();acts[a.dataset.act](a.dataset.id)}});
 document.addEventListener('change',e=>{if(e.target.id==='curInput'){S.cur=e.target.value||'₹';save()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.pricesDay!==today())updatePrices(false)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(R[h]&&h!==view){view=h;render()}});
 
-const start=d=>{const s=load()||d?.S;if(s&&Array.isArray(s.buckets))S={...defaults(),...s};const h=location.hash.slice(1);view=R[h]?h:(d?.view&&R[d.view]?d.view:'overview');render()};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function priceNote(){const c=S.holdings.filter(h=>h.code).length;if(!c)return 'Add scheme codes to funds for daily prices.';if(!S.pricesAt)return 'Prices not updated yet.';const d=S.holdings.map(h=>h.navDate).filter(Boolean).sort((a,b)=>a.split('-').reverse().join().localeCompare(b.split('-').reverse().join())).pop();return 'Prices checked '+new Date(S.pricesAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+(d?' · latest NAV '+d:'')}
+async function fetchNav(c){const b='https://api.mfapi.in/mf/'+encodeURIComponent(c);for(const u of [b+'/latest',b+'/latest',b]){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();const d=j&&j.data&&j.data[0];if(d&&num(d.nav)>0)return{nav:num(d.nav),date:String(d.date)}}catch(e){}await sleep(800)}return null}
+let updating=false;
+async function updatePrices(manual){if(updating)return;const list=S.holdings.filter(h=>String(h.code||'').trim());if(!list.length){if(manual)toast('No funds have a scheme code yet',null);return}
+  if(!navigator.onLine){if(manual)toast('Offline: prices not updated',null);return}
+  updating=true;const btn=$('pricesBtn');if(btn){btn.disabled=true;btn.textContent='Updating…'}
+  let ok=0,fail=[];for(const h of list){const r=await fetchNav(h.code);if(r){h.price=r.nav;h.navDate=r.date;ok++}else fail.push(h.name);await sleep(250)}
+  S.pricesAt=Date.now();if(!fail.length)S.pricesDay=today();save();updating=false;render();
+  toast(fail.length?`Updated ${ok}, failed ${fail.length}: ${fail.slice(0,2).join(', ')}${fail.length>2?'…':''}`:`Prices updated for ${ok} fund${ok===1?'':'s'}`,null)}
+const start=d=>{const s=load()||d?.S;if(s&&Array.isArray(s.buckets))S={...defaults(),...s};const h=location.hash.slice(1);view=R[h]?h:(d?.view&&R[d.view]?d.view:'overview');render();if(S.pricesDay!==today())setTimeout(()=>updatePrices(false),600)};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 try{navigator.storage?.persist?.()}catch(e){}
 window.claude?.hot?.snapshot?.(()=>({S,view}));
