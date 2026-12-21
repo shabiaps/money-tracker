@@ -162,7 +162,15 @@ nav button[aria-current=page] span{display:inline}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--btn);color:var(--btnInk);border-radius:12px;padding:8px 8px 8px 16px;display:none;gap:12px;align-items:center;max-width:calc(100vw - 32px);font-size:14px}
 #toast.on{display:flex}
 #toast button{background:none;border:0;color:inherit;font-weight:600;min-height:36px;padding:0 8px}
+.imp{list-style:none;margin:0 0 16px;padding:0;display:flex;flex-direction:column;gap:6px}
+.imp label{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--raised);font-size:14px;cursor:pointer}
+.imp input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--tileInk);flex:none}
+.imp .l{display:flex;flex-direction:column;gap:2px;flex:1}
+.imp .meta{font-size:12px}
+.imph{font-size:13px;color:var(--ink2);margin:16px 0 8px}
+.estbtn{all:unset;box-sizing:border-box;display:block;width:100%;text-align:center;margin-top:12px;padding:10px;border-radius:12px;font-size:13px;color:var(--ink2);background:var(--raised);cursor:pointer}
 </style>
+<input type="file" id="importFile" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><form id="sheetForm"></form></div>
 <div id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" type="button">Undo</button></div>
 <nav aria-label="Sections"><div id="nav"></div></nav>
@@ -184,6 +192,7 @@ const I={
  loans:'<path d="M10 18v-7"/><path d="M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/>',
  backup:'<path d="M12 2v8"/><path d="m16 6-4 4-4-4"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 18h.01"/><path d="M10 18h.01"/>',
  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+ sheet:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/>',
  chev:'<path d="m9 18 6-6-6-6"/>',
  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'};
 const ic=(k,l)=>`<svg class="i" viewBox="0 0 24 24" ${l?`aria-label="${l}" role="img"`:'aria-hidden="true"'}>${I[k]}</svg>`;
@@ -236,6 +245,8 @@ function valueChart(){
   return `<div class="chart" id="vchart" data-n="${pts.length}"><svg id="vsvg" role="img" aria-label="Investment value over time"></svg>
    <div class="ax"><span>${pts.length?esc(fmtD(pts[0].d)):''}</span><span>${pts.length>1?esc(fmtD(pts[pts.length-1].d)):''}</span></div></div>
    ${pts.length<2?`<p class="note" style="text-align:center">The line grows one point a day as prices update</p>`:''}
+   ${h.some(p=>p.est)?`<p class="note">Dashed part is estimated from NAV history using today's units</p>`:''}
+   ${!h.some(p=>p.est)&&S.holdings.some(x=>x.code)?`<button class="estbtn" data-act="backfill" id="estBtn">Estimate the past year from NAV history</button>`:''}
    <div class="keys"><span><i style="background:var(--butter)"></i>Value</span><span><i style="background:var(--skyInk)"></i>Invested</span></div>
    <div class="chips" role="group" aria-label="Range">${ranges.map(([k])=>`<button type="button" data-range="${k}" aria-pressed="${k===range}">${k}</button>`).join('')}</div>`}
 const fmtD=d=>{const [y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString('en-IN',{day:'numeric',month:'short'})};
@@ -250,7 +261,9 @@ function drawChart(){
   const path=k=>pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p[k]).toFixed(1)).join(' ');
   const grid=[0,1,2,3].map(g=>{const yy=top+(H-top-pad)*g/3;return `<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--line)" stroke-width="1"/>`}).join('');
   const li=pts.length-1,lx=x(li),ly=y(pts[li].v),lab=money(pts[li].v),tw=lab.length*7.4+20,tx=Math.min(Math.max(lx-tw/2,0),W-tw);
-  svg.innerHTML=grid+(pts.length>1?`<path d="${path('c')}" fill="none" stroke="var(--skyInk)" stroke-width="1.5" stroke-linejoin="round"/><path d="${path('v')}" fill="none" stroke="var(--butter)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`:'')
+  const le=pts.reduce((a,p,i)=>p.est?i:a,-1);const seg=(k,a,b)=>pts.slice(a,b+1).map((p,j)=>(j?'L':'M')+x(a+j).toFixed(1)+' '+y(p[k]).toFixed(1)).join(' ');
+  const vline=le<0?`<path d="${path('v')}" fill="none" stroke="var(--butter)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`:`<path d="${seg('v',0,le)}" fill="none" stroke="var(--butter)" stroke-width="2" stroke-dasharray="4 4" stroke-linejoin="round"/>`+(le<pts.length-1?`<path d="${seg('v',le,pts.length-1)}" fill="none" stroke="var(--butter)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`:'');
+  svg.innerHTML=grid+(pts.length>1?`<path d="${path('c')}" fill="none" stroke="var(--skyInk)" stroke-width="1.5" stroke-linejoin="round"/>`+vline:'')
    +`<line x1="${lx}" x2="${lx}" y1="${top-4}" y2="${H-pad}" stroke="var(--ink)" stroke-width="1.5"/><circle cx="${lx}" cy="${ly}" r="4.5" fill="var(--butter)" stroke="var(--card)" stroke-width="2"/>`
    +`<rect x="${tx}" y="0" width="${tw}" height="26" rx="8" fill="var(--btn)"/><text x="${tx+tw/2}" y="17" text-anchor="middle" font-size="12" font-weight="500" fill="var(--btnInk)" style="font-variant-numeric:tabular-nums">${esc(lab)}</text>`}
 
@@ -286,7 +299,7 @@ overview(){
 holdings(){
   const t=totals();
   return `<section class="feature"><span class="pill">Current value</span><p class="giant">${money(t.val)}</p><p class="s">${money(t.inv)} invested · <span style="color:${t.pl>=0?'#1d6b3f':'#a3283e'}">${signed(t.pl)}</span></p></section>
-   <div class="round"><button data-act="prices" id="pricesBtn" aria-label="Update prices">${ic('refresh')}</button><button data-act="addHolding" aria-label="Add holding">${ic('plus')}</button><button data-v="allocation" aria-label="Targets">${ic('allocation')}</button></div>
+   <div class="round"><button data-act="prices" id="pricesBtn" aria-label="Update prices">${ic('refresh')}</button><button data-act="addHolding" aria-label="Add holding">${ic('plus')}</button><button data-act="importXlsx" aria-label="Import holdings statement">${ic('sheet')}</button><button data-v="allocation" aria-label="Targets">${ic('allocation')}</button></div>
    <section class="sec" style="margin-top:24px"><div class="head"><h3>Holdings</h3><span class="meta">${esc(priceNote())}</span></div>
   ${S.holdings.length?`<ul class="list">${[...S.holdings].sort((a,b)=>hv(b).val-hv(a).val).map(h=>{const x=hv(h),pl=x.val-x.inv,b=S.buckets.find(b=>b.id===h.bucket);return `<li><button class="rowc" data-act="editHolding" data-id="${h.id}"><span class="av">${esc(initials(h.name))}</span><span class="l"><b>${esc(h.name)}</b><span class="meta">${esc(b?b.name:'No bucket')} · ${h.navDate?'NAV '+esc(h.navDate):h.code?'price pending':'manual price'}</span></span><span class="r"><span>${money(x.val)}</span><small class="${pl>=0?'up':'dn'}">${signed(pl)}</small></span></button></li>`}).join('')}</ul>
    <p class="note">Funds with a scheme code update once a day. Stocks need their price typed in</p>`
@@ -315,6 +328,7 @@ loans(){
 backup(){
   return `<section class="feature sky"><span class="pill">Stored on this phone only</span><p style="font-size:15px;margin:16px auto 0;max-width:30em;color:var(--tileInk)">Nothing goes to the website. Removing the app from the Home Screen or clearing Safari data erases it, so save a backup after each update.</p>
   <div class="tools" style="justify-content:center;margin-top:20px"><button class="btn" data-act="download" style="background:var(--tileInk);color:#fff">Download backup</button><button class="btn sec2" data-act="copy" style="background:rgb(255 255 255 / .7);color:var(--tileInk);box-shadow:none">Copy backup</button></div><p class="note" id="copyMsg" style="color:var(--tileInk2)"></p></section>
+  <section class="card sec"><h3>Import a holdings statement</h3><p class="note" style="margin:4px 0 12px">The Excel file from your broker (Equity, Mutual Funds or Combined sheet). You'll see what's new or changed before anything is saved</p><button class="btn" data-act="importXlsx">${ic('sheet')}Choose Excel file</button></section>
   <section class="card sec"><h3 style="margin-bottom:12px">Restore</h3><label class="f"><span>Pick a backup file</span><input id="restoreFile" type="file" accept=".json,.txt,application/json,text/plain"></label>
   <label class="f"><span>Or paste a backup</span><textarea id="restoreText" rows="3"></textarea></label>
   <button class="btn" data-act="restore">Restore</button><p class="note" id="restoreMsg">Restoring replaces everything in the app</p></section>
@@ -370,6 +384,8 @@ const acts={
     openForm('Edit bucket',[['name','Bucket name','text','required'],['target','Target %','number']],b,d=>{b.name=d.name;b.target=num(d.target)},used?null:()=>removeWithUndo('buckets',b,b.name))},
   editEF(){openForm('Emergency fund',[['amount','Amount set aside','number'],['months','Target, in months of rent and living costs','number']],S.ef,d=>S.ef={amount:num(d.amount),months:num(d.months)||6})},
   prices(){updatePrices(true)},
+  importXlsx(){$('importFile').value='';$('importFile').click()},
+  backfill(){backfill()},
   download(){const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='money-tracker-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);$('copyMsg').textContent='On iPhone, choose Save to Files'},
   async copy(){const t=JSON.stringify(S);try{await navigator.clipboard.writeText(t);$('copyMsg').textContent='Copied. Paste it into Notes or a file'}catch(e){$('copyMsg').textContent='Copy was blocked. Select the text in the box and copy it';$('restoreText').value=t;$('restoreText').select()}},
   async restore(){let t=$('restoreText').value.trim();const f=$('restoreFile').files[0];if(!t&&f)t=await f.text();
@@ -382,6 +398,60 @@ document.addEventListener('change',e=>{if(e.target.id==='curInput'){S.cur=e.targ
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.pricesDay!==today())updatePrices(false)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(R[h]&&h!==view){view=h;render()}});
 
+// ---------- import a broker holdings statement ----------
+let XLSXp=null;
+const loadXLSX=()=>XLSXp||(XLSXp=new Promise((ok,no)=>{if(window.XLSX)return ok(window.XLSX);const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{XLSXp=null;no(new Error('load'))};document.head.appendChild(sc)}));
+const norm=s=>String(s||'').toLowerCase().replace(/\(.*?\)/g,' ').replace(/\b(fund|direct|plan|growth|option|regular|the)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+function guessBucket(name,type){const t=(name+' '+type).toLowerCase();const by=n=>(S.buckets.find(b=>b.name.toLowerCase().includes(n))||{}).id;
+  return (/elss|tax saver/.test(t)&&by('elss'))||(/gold/.test(t)&&by('gold'))||(/liquid|debt|bond|gilt|money market|arbitrage|overnight/.test(t)&&by('debt'))||(/small cap/.test(t)&&by('small'))||(/mid cap/.test(t)&&!/large & mid/.test(t)&&by('mid'))||(/flexi|multi cap|focused/.test(t)&&by('flexi'))||(/nifty|sensex|index|etf|large cap|bluechip/.test(t)&&(by('index')||by('large')))||(/^[a-z0-9&\-]+$/i.test(name)&&by('stock'))||S.buckets[0].id}
+function parseStatement(wb,X){
+  const names=wb.SheetNames;const pick=names.find(n=>/combined/i.test(n));const use=pick?[pick]:names;const out=new Map();
+  for(const n of use){const rows=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
+    const hi=rows.findIndex(r=>r&&r.some(c=>/^symbol$/i.test(String(c||'').trim()))&&r.some(c=>/quantity available/i.test(String(c||''))));if(hi<0)continue;
+    const H=rows[hi].map(c=>String(c||'').trim().toLowerCase());const col=re=>H.findIndex(h=>re.test(h));
+    const cS=col(/^symbol$/),cI=col(/^isin$/),cQ=col(/quantity available/),cA=col(/^average price/),cP=col(/closing price|^ltp|current price/),cT=col(/instrument type/),cSe=col(/^sector$/);
+    for(const r of rows.slice(hi+1)){const sym=r&&r[cS];if(!sym||!String(sym).trim())break;const q=num(r[cQ]);if(!(q>0))continue;
+      const isin=cI>=0?String(r[cI]||'').trim():'';const key=isin||norm(sym);
+      out.set(key,{name:String(sym).trim(),isin,units:q,avg:num(r[cA]),price:num(r[cP]),type:[cT>=0?r[cT]:'',cSe>=0?r[cSe]:''].filter(v=>v&&v!=='-').join(' ')})}}
+  return [...out.values()]}
+function matchHolding(r){return S.holdings.find(h=>h.isin&&r.isin&&h.isin===r.isin)||S.holdings.find(h=>{const a=norm(h.name),b=norm(r.name);return a&&b&&(a===b||a.startsWith(b+' ')||b.startsWith(a+' ')||a.split(' ')[0]===b&&b.length>4)})}
+$('importFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;let X;
+  try{toast('Reading '+f.name,null);X=await loadXLSX()}catch(err){toast('Could not load the Excel reader. Check your connection',null);return}
+  let rows;try{rows=parseStatement(X.read(await f.arrayBuffer(),{type:'array'}),X)}catch(err){toast('That file could not be read',null);return}
+  if(!rows.length){toast('No holdings table found. It needs Symbol and Quantity Available columns',null);return}
+  const add=[],chg=[],same=[],seen=new Set();
+  for(const r of rows){const h=matchHolding(r);if(!h){add.push(r);continue}seen.add(h.id);
+    const du=Math.abs(num(h.units)-r.units)>1e-6,da=Math.abs(num(h.avg)-r.avg)>0.005;(du||da?chg:same).push({r,h,du,da})}
+  const gone=S.holdings.filter(h=>!seen.has(h.id));
+  const bn=id=>(S.buckets.find(b=>b.id===id)||{}).name||'';
+  const html=`<p class="lbl" style="margin-bottom:8px">${rows.length} holdings in ${esc(f.name)}</p>
+   ${add.length?`<p class="imph">New, will be added (${add.length})</p><ul class="imp">${add.map((r,i)=>`<li><label><input type="checkbox" name="add${i}" checked><span class="l"><b>${esc(r.name)}</b><span class="meta">${r.units.toLocaleString('en-IN',{maximumFractionDigits:3})} units at ${money(r.avg)} · ${esc(bn(guessBucket(r.name,r.type)))}</span></span></label></li>`).join('')}</ul>`:''}
+   ${chg.length?`<p class="imph">Changed, will be updated (${chg.length})</p><ul class="imp">${chg.map((c,i)=>`<li><label><input type="checkbox" name="chg${i}" checked><span class="l"><b>${esc(c.h.name)}</b><span class="meta">${c.du?`Units ${num(c.h.units).toLocaleString('en-IN',{maximumFractionDigits:3})} → ${c.r.units.toLocaleString('en-IN',{maximumFractionDigits:3})}`:''}${c.du&&c.da?' · ':''}${c.da?`Avg ${money(num(c.h.avg))} → ${money(c.r.avg)}`:''}</span></span></label></li>`).join('')}</ul>`:''}
+   ${gone.length?`<p class="imph">In the app but not in this file (${gone.length}). Tick to remove</p><ul class="imp">${gone.map((h,i)=>`<li><label><input type="checkbox" name="del${i}"><span class="l"><b>${esc(h.name)}</b><span class="meta">${money(hv(h).val)}</span></span></label></li>`).join('')}</ul>`:''}
+   <p class="note">${same.length} already match${!add.length&&!chg.length&&!gone.length?'. Nothing to change':''}</p>`;
+  openForm('Compare with statement',[],{},d=>{let n=0;
+    add.forEach((r,i)=>{if(!d['add'+i])return;S.holdings.push({id:uid(),name:r.name,bucket:guessBucket(r.name,r.type),units:r.units,avg:r.avg,price:r.price||r.avg,isin:r.isin,code:''});n++});
+    chg.forEach((c,i)=>{if(!d['chg'+i])return;c.h.units=c.r.units;c.h.avg=c.r.avg;if(!c.h.code&&c.r.price)c.h.price=c.r.price;if(c.r.isin)c.h.isin=c.r.isin;n++});
+    same.forEach(c=>{if(c.r.isin&&!c.h.isin)c.h.isin=c.r.isin;if(!c.h.code&&c.r.price)c.h.price=c.r.price});
+    const del=gone.filter((h,i)=>d['del'+i]);if(del.length)S.holdings=S.holdings.filter(h=>!del.includes(h));
+    toast(`${n} updated${del.length?`, ${del.length} removed`:''}`,null);setTimeout(findCodes,300)},null,html)});
+// find AMFI codes for funds that have an ISIN but no code, checking the ISIN matches
+async function findCodes(){const need=S.holdings.filter(h=>!h.code&&/^INF/.test(h.isin||'')&&!/etf/i.test(h.name));let got=0;
+  for(const h of need){try{const q=norm(h.name)+' direct';const j=await (await fetch('https://api.mfapi.in/mf/search?q='+encodeURIComponent(q))).json();
+    const cands=j.filter(x=>/direct/i.test(x.schemeName)&&!/idcw|dividend|bonus/i.test(x.schemeName)).slice(0,4);
+    for(const c of cands){await sleep(250);const m=await (await fetch('https://api.mfapi.in/mf/'+c.schemeCode+'/latest')).json().catch(()=>null);if(m&&m.meta&&(m.meta.isin_growth===h.isin||m.meta.isin_div_reinvestment===h.isin)){h.code=String(c.schemeCode);got++;break}}}catch(e){}}
+  if(got){save();toast(`Found scheme codes for ${got} fund${got===1?'':'s'}`,null);S.pricesDay='';updatePrices(false)}else render()}
+// ---------- estimate past values from NAV history ----------
+async function backfill(){const coded=S.holdings.filter(h=>h.code);if(!coded.length)return;const b=$('estBtn');if(b){b.disabled=true;b.textContent='Fetching NAV history'}
+  const series={};let fail=0;
+  for(const h of coded){try{const j=await (await fetch('https://api.mfapi.in/mf/'+encodeURIComponent(h.code),{cache:'no-store'})).json();const m=new Map();for(const r of j.data||[]){const [dd,mm,yy]=String(r.date).split('-');m.set(`${yy}-${mm}-${dd}`,num(r.nav))}series[h.id]=m}catch(e){fail++}await sleep(300)}
+  const t=totals(),cost=Math.round(t.inv),real=new Set((S.history||[]).filter(p=>!p.est).map(p=>p.d));const last={};const out=[];const d=new Date();d.setDate(d.getDate()-365);
+  const end=today();
+  for(;;){const ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');if(ds>=end)break;
+    let v=0,ok=true;for(const h of S.holdings){const m=series[h.id];if(m){if(m.has(ds))last[h.id]=m.get(ds);if(last[h.id]==null){ok=false;break}v+=num(h.units)*last[h.id]}else v+=hv(h).val}
+    if(ok&&!real.has(ds)&&d.getDay()!==0&&d.getDay()!==6)out.push({d:ds,v:Math.round(v),c:cost,est:1});d.setDate(d.getDate()+1)}
+  S.history=[...out,...(S.history||[]).filter(p=>!p.est)].sort((a,b)=>a.d.localeCompare(b.d));range='1Y';save();render();
+  toast(fail?`Estimated ${out.length} days. ${fail} fund${fail===1?'':'s'} had no history`:`Estimated ${out.length} days from NAV history`,null)}
 async function fetchNav(c){const b='https://api.mfapi.in/mf/'+encodeURIComponent(c);for(const u of [b+'/latest',b+'/latest',b]){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();const d=j&&j.data&&j.data[0];if(d&&num(d.nav)>0)return{nav:num(d.nav),date:String(d.date)}}catch(e){}await sleep(800)}return null}
 let updating=false;
 async function updatePrices(manual){if(updating)return;const list=S.holdings.filter(h=>String(h.code||'').trim());if(!list.length){if(manual)toast('No funds have a scheme code yet',null);return}
