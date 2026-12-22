@@ -288,7 +288,7 @@ function split(){
 const goalsOf=()=>Array.isArray(S.goals)?S.goals:(S.goals=[]);
 const earmarked=(hid,skip)=>goalsOf().reduce((a,g)=>g.id===skip?a:a+(g.alloc||[]).filter(x=>x.hid===hid).reduce((b,x)=>b+num(x.units),0),0);
 const freeUnits=(h,skip)=>Math.max(0,num(h.units)-earmarked(h.id,skip));
-function goalCalc(g){let v=0,c=0,warn=[];for(const a of g.alloc||[]){const h=S.holdings.find(x=>x.id===a.hid);if(!h)continue;const u=num(a.units);v+=u*num(h.price);c+=u*num(h.avg);if(earmarked(h.id)>num(h.units)+1e-6)warn.push(h.name)}
+function goalCalc(g){let v=0,c=0,warn=[];for(const a of g.alloc||[]){const h=S.holdings.find(x=>x.id===a.hid);if(!h)continue;const em=earmarked(h.id),held=num(h.units),f=em>held+1e-6?held/em:1;const u=num(a.units)*f;v+=u*num(h.price);c+=u*num(h.avg);if(f<1)warn.push(h.name)}
   const t=num(g.target),p=t?Math.min(1,v/t):0;let ml=null,need=null;if(g.by){const [y,m]=g.by.split('-').map(Number);const n=new Date();ml=(y-n.getFullYear())*12+(m-1-n.getMonth());if(t>v)need=ml>0?(t-v)/ml:t-v}
   return{v,c,t,p,ml,need,warn:[...new Set(warn)]}}
 const byName=m=>{const [y,mo]=m.split('-').map(Number);return new Date(y,mo-1,1).toLocaleDateString('en-IN',{month:'short',year:'numeric'})};
@@ -296,7 +296,7 @@ function goalCard(g){const c=goalCalc(g);return `<li><button class="rowc" data-a
    <div class="head"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><b style="font-weight:500">${esc(g.name)}</b><span class="meta">${g.kind==='long'?'Long term':'Short term'}${g.by?' · by '+esc(byName(g.by)):''}</span></span><span style="text-align:right;flex:none"><span>${money(c.v)}</span><small style="display:block;font-size:12px;color:var(--ink3)">${c.t?'of '+money(c.t):'no target'}</small></span></div>
    ${c.t?`<div class="tbar" style="background:var(--raised);height:6px;border-radius:3px;margin-top:12px"><i style="width:${(c.p*100).toFixed(1)}%;background:var(--butter)"></i></div>
    <div class="head meta" style="margin-top:8px"><span>${pct(c.p)}</span><span>${c.v>=c.t?'Target reached':c.need!=null?(c.ml>0?money(c.need)+' a month to get there':'Target month has passed'):money(c.t-c.v)+' to go'}</span></div>`:''}
-   ${c.warn.length?`<p class="meta dn" style="margin-top:8px">More units set aside than you hold in ${esc(c.warn.join(', '))}</p>`:''}
+   ${c.warn.length?`<p class="meta dn" style="margin-top:8px">Short on units in ${esc(c.warn.join(', '))}. Counted in proportion until you edit the goal</p>`:''}
    ${(g.alloc||[]).length?'':`<p class="meta" style="margin-top:8px">No funds set aside yet. Tap to add units</p>`}</button></li>`}
 const R={
 overview(){
@@ -460,18 +460,25 @@ $('importFile').addEventListener('change',async e=>{const f=e.target.files[0];if
   for(const r of rows){const h=matchHolding(r);if(!h){add.push(r);continue}seen.add(h.id);
     const du=Math.abs(num(h.units)-r.units)>1e-6,da=Math.abs(num(h.avg)-r.avg)>0.005;(du||da?chg:same).push({r,h,du,da})}
   const gone=S.holdings.filter(h=>!seen.has(h.id));
+  const uses=hid=>goalsOf().map(g=>({g,a:(g.alloc||[]).find(a=>a.hid===hid)})).filter(x=>x.a&&num(x.a.units)>0);
+  const short=chg.filter(c=>c.du&&earmarked(c.h.id)>c.r.units+1e-6);
+  const fmtU=u=>num(u).toLocaleString('en-IN',{maximumFractionDigits:3});
   const bn=id=>(S.buckets.find(b=>b.id===id)||{}).name||'';
   const html=`<p class="lbl" style="margin-bottom:8px">${rows.length} holdings in ${esc(f.name)}</p>
    ${add.length?`<p class="imph">New, will be added (${add.length})</p><ul class="imp">${add.map((r,i)=>`<li><label><input type="checkbox" name="add${i}" checked><span class="l"><b>${esc(r.name)}</b><span class="meta">${r.units.toLocaleString('en-IN',{maximumFractionDigits:3})} units at ${money(r.avg)} · ${esc(bn(guessBucket(r.name,r.type)))}</span></span></label></li>`).join('')}</ul>`:''}
    ${chg.length?`<p class="imph">Changed, will be updated (${chg.length})</p><ul class="imp">${chg.map((c,i)=>`<li><label><input type="checkbox" name="chg${i}" checked><span class="l"><b>${esc(c.h.name)}</b><span class="meta">${c.du?`Units ${num(c.h.units).toLocaleString('en-IN',{maximumFractionDigits:3})} → ${c.r.units.toLocaleString('en-IN',{maximumFractionDigits:3})}`:''}${c.du&&c.da?' · ':''}${c.da?`Avg ${money(num(c.h.avg))} → ${money(c.r.avg)}`:''}</span></span></label></li>`).join('')}</ul>`:''}
-   ${gone.length?`<p class="imph">In the app but not in this file (${gone.length}). Tick to remove</p><ul class="imp">${gone.map((h,i)=>`<li><label><input type="checkbox" name="del${i}"><span class="l"><b>${esc(h.name)}</b><span class="meta">${money(hv(h).val)}</span></span></label></li>`).join('')}</ul>`:''}
+   ${short.length?`<p class="imph">Goals that would be short on units</p>${short.map(c=>{const em=earmarked(c.h.id),f=c.r.units/em;return `<div class="card" style="padding:12px 16px;margin-bottom:8px;box-shadow:inset 0 0 0 1px var(--line2)"><p style="font-size:14px;font-weight:500">${esc(c.h.name)}</p><p class="meta" style="margin:2px 0 8px">${fmtU(c.r.units)} units left, ${fmtU(em)} set aside. Choose how many each goal keeps</p>${uses(c.h.id).map(x=>`<label class="kv" style="align-items:center;padding:6px 0"><span>${esc(x.g.name)} <span class="meta">had ${fmtU(x.a.units)}</span></span><input type="number" inputmode="decimal" step="any" min="0" name="gk_${x.g.id}_${c.h.id}" value="${+(num(x.a.units)*f).toFixed(4)}" aria-label="Units kept for ${esc(x.g.name)}" style="width:104px;height:40px;border:0;box-shadow:inset 0 0 0 1px var(--line2);border-radius:10px;padding:0 10px;background:var(--raised);font-size:16px"></label>`).join('')}</div>`}).join('')}`:''}
+   ${gone.length?`<p class="imph">In the app but not in this file (${gone.length}). Tick to remove</p><ul class="imp">${gone.map((h,i)=>{const u=uses(h.id);return `<li><label><input type="checkbox" name="del${i}"><span class="l"><b>${esc(h.name)}</b><span class="meta">${money(hv(h).val)}${u.length?` · removing takes ${fmtU(earmarked(h.id))} units off ${esc(u.map(x=>x.g.name).join(', '))}`:''}</span></span></label></li>`}).join('')}</ul>`:''}
    <p class="note">${same.length} already match${!add.length&&!chg.length&&!gone.length?'. Nothing to change':''}</p>`;
   openForm('Compare with statement',[],{},d=>{let n=0;
     add.forEach((r,i)=>{if(!d['add'+i])return;S.holdings.push({id:uid(),name:r.name,bucket:guessBucket(r.name,r.type),units:r.units,avg:r.avg,price:r.price||r.avg,isin:r.isin,code:''});n++});
-    chg.forEach((c,i)=>{if(!d['chg'+i])return;c.h.units=c.r.units;c.h.avg=c.r.avg;if(!c.h.code&&c.r.price)c.h.price=c.r.price;if(c.r.isin)c.h.isin=c.r.isin;n++});
+    let fixed=0;chg.forEach((c,i)=>{if(!d['chg'+i])return;c.h.units=c.r.units;c.h.avg=c.r.avg;if(!c.h.code&&c.r.price)c.h.price=c.r.price;if(c.r.isin)c.h.isin=c.r.isin;n++;
+      if(!short.includes(c))return;const us=uses(c.h.id);us.forEach(x=>{const k='gk_'+x.g.id+'_'+c.h.id;if(k in d)x.a.units=Math.max(0,num(d[k]))});
+      const tot=us.reduce((a,x)=>a+num(x.a.units),0);if(tot>c.r.units+1e-6){const f=c.r.units/tot;us.forEach(x=>x.a.units=+(num(x.a.units)*f).toFixed(4))}
+      us.forEach(x=>{if(!(num(x.a.units)>0))x.g.alloc=x.g.alloc.filter(a=>a!==x.a)});fixed++});
     same.forEach(c=>{if(c.r.isin&&!c.h.isin)c.h.isin=c.r.isin;if(!c.h.code&&c.r.price)c.h.price=c.r.price});
     const del=gone.filter((h,i)=>d['del'+i]);if(del.length)S.holdings=S.holdings.filter(h=>!del.includes(h));
-    toast(`${n} updated${del.length?`, ${del.length} removed`:''}`,null);setTimeout(findCodes,300)},null,html)});
+    toast(`${n} updated${del.length?`, ${del.length} removed`:''}${fixed?`. Goal units adjusted for ${fixed} fund${fixed===1?'':'s'}`:''}`,null);setTimeout(findCodes,300)},null,html)});
 // find AMFI codes for funds that have an ISIN but no code, checking the ISIN matches
 async function findCodes(){const need=S.holdings.filter(h=>!h.code&&/^INF/.test(h.isin||'')&&!/etf/i.test(h.name));let got=0;
   for(const h of need){try{const q=norm(h.name)+' direct';const j=await (await fetch('https://api.mfapi.in/mf/search?q='+encodeURIComponent(q))).json();
