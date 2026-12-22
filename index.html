@@ -182,7 +182,7 @@ const defaults=()=>({cur:'₹',buckets:[
   {id:'b1',name:'Index / large cap',target:40},{id:'b2',name:'Flexi cap',target:18},{id:'b3',name:'Mid cap',target:14},
   {id:'b4',name:'Small cap',target:8},{id:'b5',name:'Gold',target:7},{id:'b6',name:'Debt',target:13},
   {id:'b7',name:'Direct stocks',target:0},{id:'b8',name:'ELSS',target:0}],
-  holdings:[],months:[],loans:[],ef:{amount:0,months:6}});
+  holdings:[],months:[],loans:[],goals:[],ef:{amount:0,months:6}});
 let S=defaults(),view='overview',undo=null;
 const I={
  overview:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -193,10 +193,12 @@ const I={
  backup:'<path d="M12 2v8"/><path d="m16 6-4 4-4-4"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 18h.01"/><path d="M10 18h.01"/>',
  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
  sheet:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/>',
+ goals:'<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
  chev:'<path d="m9 18 6-6-6-6"/>',
  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'};
 const ic=(k,l)=>`<svg class="i" viewBox="0 0 24 24" ${l?`aria-label="${l}" role="img"`:'aria-hidden="true"'}>${I[k]}</svg>`;
-const views=[['overview','Overview'],['holdings','Holdings'],['allocation','Targets'],['cashflow','Monthly'],['loans','Loans'],['backup','Backup']];
+const views=[['overview','Overview'],['holdings','Holdings'],['goals','Goals'],['cashflow','Monthly'],['loans','Loans'],['backup','Backup']];
+const titles={allocation:'Targets'};
 
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -205,7 +207,8 @@ const money=n=>(n<0?'−':'')+S.cur+Math.round(Math.abs(n)).toLocaleString('en-I
 const signed=n=>(n>=0?'+':'−')+S.cur+Math.round(Math.abs(n)).toLocaleString('en-IN');
 const pct=n=>isFinite(n)?(n*100).toFixed(1)+'%':'–';
 const uid=()=>Math.random().toString(36).slice(2,9);
-const snap=()=>{if(!S.holdings.length)return;const t=totals(),d=today();S.history=Array.isArray(S.history)?S.history:[];const last=S.history[S.history.length-1];const e={d,v:Math.round(t.val),c:Math.round(t.inv)};if(last&&last.d===d)S.history[S.history.length-1]=e;else S.history.push(e);if(S.history.length>1500)S.history.splice(0,S.history.length-1500)};
+const prune=()=>{const ids=new Set(S.holdings.map(h=>h.id));for(const g of goalsOf())g.alloc=(g.alloc||[]).filter(a=>ids.has(a.hid))};
+const snap=()=>{prune();if(!S.holdings.length)return;const t=totals(),d=today();S.history=Array.isArray(S.history)?S.history:[];const last=S.history[S.history.length-1];const e={d,v:Math.round(t.val),c:Math.round(t.inv)};if(last&&last.d===d)S.history[S.history.length-1]=e;else S.history.push(e);if(S.history.length>1500)S.history.splice(0,S.history.length-1500)};
 const save=()=>{try{snap();localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Storage unavailable. Download a backup',null)}};
 const load=()=>{try{const t=localStorage.getItem(KEY);return t?JSON.parse(t):null}catch(e){return null}};
 const monthName=m=>{const [y,mo]=m.split('-').map(Number);return new Date(y,mo-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'})};
@@ -228,9 +231,9 @@ function priceNote(){const c=S.holdings.filter(h=>h.code).length;if(!c)return 'A
 
 function go(v){view=v;if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);render()}
 
-const topActs={overview:['refresh','Update prices','prices'],holdings:['plus','Add holding','addHolding'],allocation:['plus','Add bucket','addBucket'],cashflow:['plus','Add month','addMonth'],loans:['plus','Add loan','addLoan']};
+const topActs={overview:['refresh','Update prices','prices'],holdings:['plus','Add holding','addHolding'],allocation:['plus','Add bucket','addBucket'],cashflow:['plus','Add month','addMonth'],loans:['plus','Add loan','addLoan'],goals:['plus','Add goal','addGoal']};
 function nav(){$('nav').innerHTML=views.map(([k,l])=>`<button type="button" data-v="${k}" aria-label="${l}" ${k===view?'aria-current="page"':''}>${ic(k)}<span>${l}</span></button>`).join('');
-  $('title').textContent=views.find(v=>v[0]===view)[1];
+  $('title').textContent=titles[view]||views.find(v=>v[0]===view)[1];
   const t=topActs[view],b=$('topAct');if(t){b.hidden=false;b.innerHTML=ic(t[0]);b.setAttribute('aria-label',t[1]);b.dataset.act=t[2];b.id='topAct'}else b.hidden=true}
 const initials=n=>{const w=String(n).replace(/\(.*?\)/g,'').split(/[\s\-]+/).filter(x=>/^[A-Za-z0-9]/.test(x));return((w[0]||'?')[0]+((w[1]||'')[0]||'')).toUpperCase()};
 let range='3M';
@@ -281,6 +284,20 @@ function split(){
    <ul class="legend"><li><span class="hd">Bucket</span><span class="hd">Now</span><span class="hd">Target</span></li>${bv.filter(b=>b.v>0||num(b.target)>0).map(b=>{const i=bv.indexOf(b);return `<li><span><i class="dot" style="background:${col(i)}"></i>${esc(b.name)}</span><span>${pct(b.cur)}</span><span>${num(b.target)}%</span></li>`}).join('')}</ul>
    ${f&&fg>=1?`<p class="focus">Furthest from target: <b>${esc(f.name)}</b>, ${f.gap>0?'add':'reduce by'} ${money(Math.abs(f.gap))}</p>`:''}`}
 
+// ---------- goals: units of funds set aside for a purpose ----------
+const goalsOf=()=>Array.isArray(S.goals)?S.goals:(S.goals=[]);
+const earmarked=(hid,skip)=>goalsOf().reduce((a,g)=>g.id===skip?a:a+(g.alloc||[]).filter(x=>x.hid===hid).reduce((b,x)=>b+num(x.units),0),0);
+const freeUnits=(h,skip)=>Math.max(0,num(h.units)-earmarked(h.id,skip));
+function goalCalc(g){let v=0,c=0,warn=[];for(const a of g.alloc||[]){const h=S.holdings.find(x=>x.id===a.hid);if(!h)continue;const u=num(a.units);v+=u*num(h.price);c+=u*num(h.avg);if(earmarked(h.id)>num(h.units)+1e-6)warn.push(h.name)}
+  const t=num(g.target),p=t?Math.min(1,v/t):0;let ml=null,need=null;if(g.by){const [y,m]=g.by.split('-').map(Number);const n=new Date();ml=(y-n.getFullYear())*12+(m-1-n.getMonth());if(t>v)need=ml>0?(t-v)/ml:t-v}
+  return{v,c,t,p,ml,need,warn:[...new Set(warn)]}}
+const byName=m=>{const [y,mo]=m.split('-').map(Number);return new Date(y,mo-1,1).toLocaleDateString('en-IN',{month:'short',year:'numeric'})};
+function goalCard(g){const c=goalCalc(g);return `<li><button class="rowc" data-act="editGoal" data-id="${g.id}" style="display:block;padding:16px">
+   <div class="head"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><b style="font-weight:500">${esc(g.name)}</b><span class="meta">${g.kind==='long'?'Long term':'Short term'}${g.by?' · by '+esc(byName(g.by)):''}</span></span><span style="text-align:right;flex:none"><span>${money(c.v)}</span><small style="display:block;font-size:12px;color:var(--ink3)">${c.t?'of '+money(c.t):'no target'}</small></span></div>
+   ${c.t?`<div class="tbar" style="background:var(--raised);height:6px;border-radius:3px;margin-top:12px"><i style="width:${(c.p*100).toFixed(1)}%;background:var(--butter)"></i></div>
+   <div class="head meta" style="margin-top:8px"><span>${pct(c.p)}</span><span>${c.v>=c.t?'Target reached':c.need!=null?(c.ml>0?money(c.need)+' a month to get there':'Target month has passed'):money(c.t-c.v)+' to go'}</span></div>`:''}
+   ${c.warn.length?`<p class="meta dn" style="margin-top:8px">More units set aside than you hold in ${esc(c.warn.join(', '))}</p>`:''}
+   ${(g.alloc||[]).length?'':`<p class="meta" style="margin-top:8px">No funds set aside yet. Tap to add units</p>`}</button></li>`}
 const R={
 overview(){
   const t=totals(),loans=S.loans.reduce((a,l)=>a+num(l.bal),0),ef=num(S.ef.amount),nw=t.val+ef-loans;
@@ -294,6 +311,7 @@ overview(){
     <button class="tile sky" data-act="editEF"><span class="t">Emergency fund</span><span class="v">${money(ef)}</span><span class="s">${eft?pct(efp)+' of '+money(eft):'Tap to set'}</span>${eft?`<span class="tbar"><i style="width:${(efp*100).toFixed(1)}%"></i></span>`:''}</button>
     <button class="tile butter" data-v="cashflow"><span class="t">Monthly surplus</span><span class="v">${av==null?'–':money(av)}</span><span class="s">Average, last 6 months</span></button>
    </section>
+   ${goalsOf().length?`<section class="sec"><div class="head"><h3>Goals</h3><button class="pill" data-v="goals" style="border:0">All goals</button></div><ul class="list">${goalsOf().slice(0,3).map(goalCard).join('')}</ul></section>`:''}
    <section class="card sec"><div class="head"><h3>Allocation</h3><button class="pill" data-v="allocation" style="border:0">Targets</button></div>${split()}</section>
    <section class="card sec"><div class="kv"><span>Loans outstanding</span><span>${loans?'−'+money(loans):money(0)}</span></div><div class="kv"><span>Invested at cost</span><span>${money(t.inv)}</span></div><div class="kv"><span>Prices</span><span class="meta" style="text-align:right">${esc(priceNote())}</span></div></section>`},
 holdings(){
@@ -301,7 +319,7 @@ holdings(){
   return `<section class="feature"><span class="pill">Current value</span><p class="giant">${money(t.val)}</p><p class="s">${money(t.inv)} invested · <span style="color:${t.pl>=0?'#1d6b3f':'#a3283e'}">${signed(t.pl)}</span></p></section>
    <div class="round"><button data-act="prices" id="pricesBtn" aria-label="Update prices">${ic('refresh')}</button><button data-act="addHolding" aria-label="Add holding">${ic('plus')}</button><button data-act="importXlsx" aria-label="Import holdings statement">${ic('sheet')}</button><button data-v="allocation" aria-label="Targets">${ic('allocation')}</button></div>
    <section class="sec" style="margin-top:24px"><div class="head"><h3>Holdings</h3><span class="meta">${esc(priceNote())}</span></div>
-  ${S.holdings.length?`<ul class="list">${[...S.holdings].sort((a,b)=>hv(b).val-hv(a).val).map(h=>{const x=hv(h),pl=x.val-x.inv,b=S.buckets.find(b=>b.id===h.bucket);return `<li><button class="rowc" data-act="editHolding" data-id="${h.id}"><span class="av">${esc(initials(h.name))}</span><span class="l"><b>${esc(h.name)}</b><span class="meta">${esc(b?b.name:'No bucket')} · ${h.navDate?'NAV '+esc(h.navDate):h.code?'price pending':'manual price'}</span></span><span class="r"><span>${money(x.val)}</span><small class="${pl>=0?'up':'dn'}">${signed(pl)}</small></span></button></li>`}).join('')}</ul>
+  ${S.holdings.length?`<ul class="list">${[...S.holdings].sort((a,b)=>hv(b).val-hv(a).val).map(h=>{const x=hv(h),pl=x.val-x.inv,b=S.buckets.find(b=>b.id===h.bucket);return `<li><button class="rowc" data-act="editHolding" data-id="${h.id}"><span class="av">${esc(initials(h.name))}</span><span class="l"><b>${esc(h.name)}</b><span class="meta">${esc(b?b.name:'No bucket')}${earmarked(h.id)>0?' · '+pct(Math.min(1,earmarked(h.id)/(num(h.units)||1)))+' for goals':''} · ${h.navDate?'NAV '+esc(h.navDate):h.code?'price pending':'manual price'}</span></span><span class="r"><span>${money(x.val)}</span><small class="${pl>=0?'up':'dn'}">${signed(pl)}</small></span></button></li>`}).join('')}</ul>
    <p class="note">Funds with a scheme code update once a day. Stocks need their price typed in</p>`
   :`<div class="empty"><p>Add each fund, ETF or stock with its units and average buy price.</p><div class="tools"><button class="btn" data-act="addHolding">${ic('plus')}Add a holding</button></div></div>`}</section>`},
 allocation(){
@@ -310,6 +328,14 @@ allocation(){
   ${totals().val?`<section class="card">${split()}</section>`:''}
   <ul class="list sec">${bv.map(b=>`<li><button class="rowc" data-act="editBucket" data-id="${b.id}"><span class="av">${num(b.target)}</span><span class="l"><b>${esc(b.name)}</b><span class="meta">${pct(b.cur)} now · ${num(b.target)}% target</span></span><span class="r"><span>${money(b.v)}</span><small style="color:var(--ink3)">${Math.abs(b.gap)<1?'on target':(b.gap>0?'add ':'reduce ')+money(Math.abs(b.gap))}</small></span></button></li>`).join('')}</ul>
   <p class="note">Reach the targets with new money where you can. Selling can mean tax</p>`},
+goals(){
+  const gs=goalsOf(),t=totals();let set=0;for(const h of S.holdings)set+=Math.min(earmarked(h.id),num(h.units))*num(h.price);
+  const sh=gs.filter(g=>g.kind!=='long'),lg=gs.filter(g=>g.kind==='long');
+  if(!gs.length)return `<section class="hero"><span class="pill">Set aside for goals</span><p class="giant">${money(0)}</p></section><div class="empty"><h3>No goals yet</h3><p>Make a goal, like a trip or a TV for the new home, give it a target and a month, then set aside units of your funds for it. The units stay in your holdings and the goal tracks their value.</p><div class="tools"><button class="btn" data-act="addGoal">${ic('plus')}Add a goal</button></div></div>`;
+  return `<section class="hero"><span class="pill">Set aside for goals</span><p class="giant">${money(set)}</p><span class="pill">${money(Math.max(0,t.val-set))} not assigned</span></section>
+  ${sh.length?`<section><h3>Short term</h3><ul class="list">${sh.map(goalCard).join('')}</ul></section>`:''}
+  ${lg.length?`<section class="sec" style="margin-top:24px"><h3>Long term</h3><ul class="list">${lg.map(goalCard).join('')}</ul></section>`:''}
+  <p class="note">Setting units aside doesn't move or sell anything. It only tags part of a holding for a goal</p>`},
 cashflow(){
   const ms=sortedMonths(),av=avgSurplus(),six=ms.slice(0,6).reverse(),mx=Math.max(1,...six.map(m=>Math.abs(num(m.income)-monthOut(m))));
   return `<section class="hero"><span class="pill">Average surplus, last 6 months</span><p class="giant ${av<0?'dn':''}">${av==null?'–':money(av)}</p></section>
@@ -343,12 +369,12 @@ document.addEventListener('click',e=>{const r=e.target.closest('[data-range]');i
 
 // form sheet
 let formSave=null,formDel=null;
-function openForm(title,fields,obj,onSave,onDel,extra=''){
+function openForm(title,fields,obj,onSave,onDel,extra='',after=''){
   formSave=onSave;formDel=onDel;
   const f=fields.map(([k,l,t,o])=>{const v=obj[k]??'';const id='fld_'+k;
     if(t==='select')return `<label class="f"><span>${l}</span><select id="${id}" name="${k}">${o.map(([ov,ol])=>`<option value="${esc(ov)}" ${ov===v?'selected':''}>${esc(ol)}</option>`).join('')}</select></label>`;
     return `<label class="f"><span>${l}</span><input id="${id}" name="${k}" type="${t||'text'}" ${t==='number'?'inputmode="decimal" step="any"':''} value="${esc(v)}" ${o||''}></label>`}).join('');
-  $('sheetForm').innerHTML=`<h3 id="sheetTitle">${esc(title)}</h3>${extra}${f}<div class="acts"><div>${onDel?'<button type="button" class="btn warn" data-f="del">Delete</button>':''}</div><div class="tools"><button type="button" class="btn sec2" data-f="cancel">Cancel</button><button type="submit" class="btn">Save</button></div></div>`;
+  $('sheetForm').innerHTML=`<h3 id="sheetTitle">${esc(title)}</h3>${extra}${f}${after}<div class="acts"><div>${onDel?'<button type="button" class="btn warn" data-f="del">Delete</button>':''}</div><div class="tools"><button type="button" class="btn sec2" data-f="cancel">Cancel</button><button type="submit" class="btn">Save</button></div></div>`;
   $('sheet').classList.add('on');setTimeout(()=>$('sheetForm').querySelector('input,select')?.focus(),50)}
 const closeForm=()=>{$('sheet').classList.remove('on');formSave=formDel=null};
 $('sheetForm').addEventListener('submit',e=>{e.preventDefault();const d={};new FormData(e.target).forEach((v,k)=>d[k]=v);formSave&&formSave(d);closeForm();save();render()});
@@ -384,6 +410,8 @@ const acts={
     openForm('Edit bucket',[['name','Bucket name','text','required'],['target','Target %','number']],b,d=>{b.name=d.name;b.target=num(d.target)},used?null:()=>removeWithUndo('buckets',b,b.name))},
   editEF(){openForm('Emergency fund',[['amount','Amount set aside','number'],['months','Target, in months of rent and living costs','number']],S.ef,d=>S.ef={amount:num(d.amount),months:num(d.months)||6})},
   prices(){updatePrices(true)},
+  addGoal(){goalForm(null)},
+  editGoal(id){goalForm(goalsOf().find(g=>g.id===id))},
   importXlsx(){$('importFile').value='';$('importFile').click()},
   backfill(){backfill()},
   download(){const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='money-tracker-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);$('copyMsg').textContent='On iPhone, choose Save to Files'},
@@ -398,6 +426,15 @@ document.addEventListener('change',e=>{if(e.target.id==='curInput'){S.cur=e.targ
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.pricesDay!==today())updatePrices(false)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(R[h]&&h!==view){view=h;render()}});
 
+function goalForm(g){const isNew=!g;g=g||{id:uid(),name:'',kind:'short',target:'',by:'',alloc:[]};
+  const cur=hid=>num((g.alloc||[]).find(a=>a.hid===hid)?.units);
+  const list=[...S.holdings].sort((a,b)=>hv(b).val-hv(a).val);
+  const after=`<p class="imph">Units set aside for this goal</p>${list.length?`<ul class="imp">${list.map(h=>{const fr=freeUnits(h,g.id);return `<li><label style="align-items:center"><span class="l"><b style="font-weight:500">${esc(h.name)}</b><span class="meta">${fr.toLocaleString('en-IN',{maximumFractionDigits:3})} units free · ${money(num(h.price))} each</span></span><input name="u_${h.id}" id="u_${h.id}" type="number" inputmode="decimal" step="any" min="0" value="${cur(h.id)||''}" placeholder="0" aria-label="Units of ${esc(h.name)}" style="width:96px;height:40px;border:0;box-shadow:inset 0 0 0 1px var(--line2);border-radius:10px;padding:0 10px;background:var(--card);font-size:16px;margin:0;flex:none"><button type="button" class="pill" data-all="${h.id}" data-max="${fr}" style="border:0;height:32px;flex:none">All</button></label></li>`}).join('')}</ul>`:'<p class="meta">Add holdings first</p>'}`;
+  openForm(isNew?'Add goal':'Edit goal',[['name','Goal','text','required placeholder="Trip to Japan"'],['kind','Type','select',[['short','Short term'],['long','Long term']]],['target','Target amount','number'],['by','Target month','month']],g,d=>{
+    const al=[];let capped=0;for(const h of S.holdings){let u=num(d['u_'+h.id]);if(!(u>0))continue;const fr=freeUnits(h,g.id);if(u>fr+1e-6){u=fr;capped++}if(u>0)al.push({hid:h.id,units:+u.toFixed(4)})}
+    Object.assign(g,{name:String(d.name||'').trim()||'Goal',kind:d.kind,target:num(d.target),by:d.by||'',alloc:al});if(isNew)goalsOf().push(g);
+    if(capped)toast(`${capped} fund${capped===1?' was':'s were'} limited to the units still free`,null)},isNew?null:()=>removeWithUndo('goals',g,g.name),'',after)}
+$('sheetForm').addEventListener('click',e=>{const a=e.target.closest('[data-all]');if(!a)return;e.preventDefault();const i=$('u_'+a.dataset.all);if(i)i.value=+num(a.dataset.max).toFixed(4)});
 // ---------- import a broker holdings statement ----------
 let XLSXp=null;
 const loadXLSX=()=>XLSXp||(XLSXp=new Promise((ok,no)=>{if(window.XLSX)return ok(window.XLSX);const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{XLSXp=null;no(new Error('load'))};document.head.appendChild(sc)}));
